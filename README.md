@@ -80,23 +80,30 @@ prefix=/tron/wallet; kind=tron_wallet; upstream=https://provider.example/KEY/wal
 | Field      | Required | Meaning                                                                 |
 |------------|----------|-------------------------------------------------------------------------|
 | `prefix`   | yes      | Incoming path prefix to match; must start with `/`.                     |
-| `kind`     | yes      | `solana`, `evm_jsonrpc`, `tron_wallet` or `passthrough`.                |
+| `kind`     | yes      | `solana`, `evm_jsonrpc`, `bitcoin_jsonrpc`, `tron_wallet` or `passthrough`. |
 | `upstream` | yes      | Upstream URL to forward to.                                             |
 | `header`   | no       | Extra `Key: Value` header to send upstream (e.g. provider API keys); may be repeated. |
 | `backup`   | no       | Reserved for a secondary upstream; currently unused.                    |
 
 Each incoming request is matched to the route with the longest matching prefix (matching only at
 `/` boundaries, so `/tron` matches `/tron/x` but not `/tronx`).  For `evm_jsonrpc`,
-`tron_wallet` and `passthrough` routes, the prefix is replaced by the upstream URL: with the route
+`bitcoin_jsonrpc`, `tron_wallet` and `passthrough` routes, the prefix is replaced by the upstream URL: with the route
 above, a request for `/tron/wallet/getblockbalance` is forwarded to
 `https://provider.example/KEY/wallet/getblockbalance`.  `solana` routes send every request to the
 upstream URL exactly as given.
 
 Requests that match no route get a `404`.  Only `POST` requests are handled.
 
-When an `evm_jsonrpc` or `tron_wallet` route receives a method that has no caching policy, it passes
-the request through and logs a warning (once per method) so that you can decide whether it should
-be cached.
+When an `evm_jsonrpc`, `bitcoin_jsonrpc` or `tron_wallet` route receives a method that has no
+caching policy, it passes the request through and logs a warning (once per method) so that you can
+decide whether it should be cached.
+
+A `bitcoin_jsonrpc` route caches blocks fetched by hash (`getblock`, `getblockheader`,
+`getblockstats`) for as long as other immutable data, and chain-head queries (`getblockhash`,
+`getbestblockhash`, `getblockchaininfo`) for a few seconds.  A batch request is cached only when
+every call in it is.  This matters most for `getblock` at verbosity 2: Bitcoin Core spends a lot of
+CPU turning each block into JSON, and several validators fetching the same block at once then cost
+a single upstream request.
 
 ### Options
 
@@ -113,7 +120,7 @@ be cached.
 | `-L`, `--log-level LEVEL`         | `info`      | One of `trace`, `debug`, `info`, `warn`, `error`, `critical`, `off`. |
 | `--config FILE`                   |             | Read options from a config file.                          |
 
-Cache lifetimes for the `evm_jsonrpc` and `tron_wallet` kinds are built in (see `src/routes.cpp`)
+Cache lifetimes for the `evm_jsonrpc`, `bitcoin_jsonrpc` and `tron_wallet` kinds are built in (see `src/routes.cpp`)
 and are not configurable.
 
 ### Config file
@@ -137,8 +144,7 @@ route = "prefix=/eth; kind=evm_jsonrpc; upstream=https://eth.provider.example/KE
 Options given on the command line override the same option in the config file.
 
 `coalcache.conf.example` is a fuller, commented sample config, with example routes for Ethereum,
-Arbitrum, BNB Smart Chain, Base, Optimism, Polygon, Avalanche, Solana, TRON and a Bitcoin
-passthrough.
+Arbitrum, BNB Smart Chain, Base, Optimism, Polygon, Avalanche, Solana, TRON and Bitcoin.
 
 ## Running
 

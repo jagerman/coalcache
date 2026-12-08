@@ -75,9 +75,15 @@ route = "prefix=/tron/wallet; kind=tron_wallet; upstream=https://tron-mainnet.pr
 #route = "prefix=/tron/wallet/getblockbalance; kind=tron_wallet; upstream=https://tron-archive.provider.example/API_KEY/wallet/getblockbalance"
 
 
+## Bitcoin
+#
+# A Bitcoin Core node using HTTP basic authentication (the header value is base64 of
+# "user:password"):
+#route = "prefix=/btc; kind=bitcoin_jsonrpc; upstream=http://10.0.0.5:8332; header=Authorization: Basic dXNlcjpwYXNzd29yZA=="
+
+
 ## Other chains
 #
 # Chains without a caching policy can still go through a passthrough route, which keeps provider
-# URLs and credentials out of client configuration.  For example, a Bitcoin Core node using HTTP
-# basic authentication (the header value is base64 of "user:password"):
-#route = "prefix=/btc; kind=passthrough; upstream=http://10.0.0.5:8332; header=Authorization: Basic dXNlcjpwYXNzd29yZA=="
+# URLs and credentials out of client configuration:
+#route = "prefix=/dot; kind=passthrough; upstream=https://polkadot.provider.example/API_KEY"

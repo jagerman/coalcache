@@ -108,6 +108,76 @@ namespace {
             "broadcasttransaction",
     };
 
+    // Methods the Chainflip engine issues on the Bitcoin Core surface that are deliberately *not*
+    // cached: fee estimation, the mempool, and writes.
+    const std::unordered_set<std::string_view> bitcoin_passthrough = {
+            "estimatesmartfee",
+            "getmempoolinfo",
+            "getrawmempool",
+            "getmempoolentry",
+            "sendrawtransaction",
+    };
+
+    // Returns the requests of a JSON-RPC body as an array: a batch as is, a single request wrapped.
+    nlohmann::json as_batch(nlohmann::json j) {
+        return j.is_array() ? std::move(j) : nlohmann::json::array({std::move(j)});
+    }
+
+    // Bitcoin Core answers a batch with 200 even when individual calls fail, so each element must
+    // have a non-null result and no error for the response to be cached.
+    ProxyCache::ttl_fn ttl_if_all_results(std::chrono::milliseconds t) {
+        return [t](int, const std::string& body) -> std::chrono::milliseconds {
+            try {
+                auto replies = as_batch(nlohmann::json::parse(body));
+                for (const auto& r : replies)
+                    if (!r.is_object() || r.value("result", nlohmann::json{}).is_null() ||
+                        !r.value("error", nlohmann::json{}).is_null())
+                        return 0ms;
+                return replies.empty() ? 0ms : t;
+            } catch (...) {
+                return 0ms;
+            }
+        };
+    }
+
+    // The engine sends every Bitcoin call as a batch whose ids are the positions in the batch, so
+    // identical requests from different engines have identical bodies.  The ids therefore stay in
+    // the key: the cached body is replayed verbatim, and its ids must match the request's.
+    Disposition classify_bitcoin_jsonrpc(const std::string& body) {
+        Disposition d;
+        try {
+            auto requests = as_batch(nlohmann::json::parse(body));
+            if (requests.empty())
+                return d;
+            // A batch is cached only if every call in it is, for the shortest of their lifetimes.
+            auto ttl = TTL_IMMUTABLE;
+            for (const auto& r : requests) {
+                auto method = r.value("method", std::string{});
+                auto params = r.value("params", nlohmann::json::array());
+                // A block identified by hash never changes; by height it can be reorged away.
+                bool by_hash = params.is_array() && !params.empty() && params[0].is_string();
+                if ((method == "getblock" || method == "getblockheader" ||
+                     method == "getblockstats") &&
+                    by_hash)
+                    continue;
+                if (method == "getblockhash" || method == "getbestblockhash" ||
+                    method == "getblockchaininfo") {
+                    ttl = std::min(ttl, TTL_HEAD);
+                    continue;
+                }
+                if (!method.empty() && !bitcoin_passthrough.contains(method))
+                    warn_unrecognized("bitcoin_jsonrpc", method);
+                return d;
+            }
+            d.cacheable = true;
+            d.key_body = requests.dump();
+            d.ttl = ttl_if_all_results(ttl);
+        } catch (...) {
+            return {};  // malformed request => pass through
+        }
+        return d;
+    }
+
     Disposition classify_jsonrpc(const std::string& body) {
         Disposition d;
         std::string method;
@@ -180,6 +250,7 @@ namespace {
 Disposition classify(CacheKind kind, std::string_view path, const std::string& body) {
     switch (kind) {
         case CacheKind::evm_jsonrpc: return classify_jsonrpc(body);
+        case CacheKind::bitcoin_jsonrpc: return classify_bitcoin_jsonrpc(body);
         case CacheKind::tron_wallet: return classify_wallet(path, body);
         case CacheKind::solana:       // handled by dedicated CoalCache/ReqCache, not here
         case CacheKind::passthrough: break;

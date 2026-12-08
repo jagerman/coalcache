@@ -13,7 +13,8 @@ enum class CacheKind {
     passthrough,   // forward only, never cache (safe default for any new path)
     tron_wallet,   // TRON native HTTP API (method is the URL path segment), raw-body key
     evm_jsonrpc,   // Ethereum-style JSON-RPC (TRON's /jsonrpc, or any EVM chain), id-normalized key
-    solana,        // Solana JSON-RPC: getSignatureStatuses coalescing + generic cache (handled by
+    bitcoin_jsonrpc,  // Bitcoin Core JSON-RPC, single or batch requests, keyed on the whole body
+    solana,       // Solana JSON-RPC: getSignatureStatuses coalescing + generic cache (handled by
                    // dedicated CoalCache/ReqCache machinery, not the classify() TTL path)
 };
 
@@ -22,6 +23,7 @@ constexpr std::string_view to_string(CacheKind k) {
         case CacheKind::passthrough: return "passthrough";
         case CacheKind::tron_wallet: return "tron_wallet";
         case CacheKind::evm_jsonrpc: return "evm_jsonrpc";
+        case CacheKind::bitcoin_jsonrpc: return "bitcoin_jsonrpc";
         case CacheKind::solana: return "solana";
     }
     return "?";
@@ -35,6 +37,8 @@ constexpr CacheKind cache_kind_from_string(std::string_view s) {
         return CacheKind::tron_wallet;
     if (s == to_string(CacheKind::evm_jsonrpc))
         return CacheKind::evm_jsonrpc;
+    if (s == to_string(CacheKind::bitcoin_jsonrpc))
+        return CacheKind::bitcoin_jsonrpc;
     if (s == to_string(CacheKind::solana))
         return CacheKind::solana;
     throw std::invalid_argument{"unknown route kind: " + std::string{s}};

@@ -159,7 +159,8 @@ int main(int argc, char** argv) {
             route_specs,
             "Proxy/cache route (repeatable; at least one required).  Format: 'prefix=/tron/wallet; "
             "kind=tron_wallet; upstream=URL; [backup=URL;] [header=K: V; ...]'.  kind is one of "
-            "passthrough/tron_wallet/evm_jsonrpc/solana.  Longest-prefix match wins.");
+            "passthrough/tron_wallet/evm_jsonrpc/bitcoin_jsonrpc/solana.  Longest-prefix match "
+            "wins.");
     app.add_option("-l,--listen-ip", listen_ip, "IP address to listen on")->check(CLI::ValidIPV4);
     app.add_option("-p,--port", listen_port, "Port to listen on");
     // Any option above may also be supplied from a config file (CLI11 format, supports '#' comments
