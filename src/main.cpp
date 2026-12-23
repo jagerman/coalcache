@@ -270,7 +270,8 @@ int main(int argc, char** argv) {
                 }
 
                 // Generic proxy/cache kinds: forward to upstream + (incoming path minus the prefix).
-                std::string fwd_url = route->upstream + rd->url.substr(route->prefix.size());
+                std::string suffix{route->suffix(rd->url)};
+                std::string fwd_url = route->upstream + suffix;
 
                 // Replays an upstream/cached response to the client; captures rd by value
                 // (shared_ptr) so the request stays alive across the async hop.
@@ -302,7 +303,7 @@ int main(int argc, char** argv) {
                         std::move(fwd_url),
                         rd->body,
                         route->headers,
-                        rd->url,  // cache-key domain: the full path
+                        route->prefix + suffix,  // cache-key domain
                         std::move(disp.key_body),
                         std::move(disp.ttl),
                         std::move(respond));

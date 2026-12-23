@@ -4,6 +4,11 @@
 
 namespace solcache {
 
+std::string_view Route::suffix(std::string_view path) const {
+    path.remove_prefix(prefix.size());
+    return path == "/" ? std::string_view{} : path;
+}
+
 const Route* Config::match(std::string_view path) const {
     const Route* best = nullptr;
     for (const auto& r : routes) {

@@ -18,6 +18,12 @@ struct Route {
     std::string upstream;
     std::string backup;                // optional second upstream (reserved; empty if none)
     std::vector<std::string> headers;  // extra upstream headers, formatted "Key: Value"
+
+    // Returns the part of `path` after the prefix, which is what gets appended to `upstream`.
+    // `path` must match this route.  A remainder of just "/" is returned as empty, because reverse
+    // proxies commonly turn a request for their root into "<prefix>/", and upstreams such as
+    // java-tron accept requests at "/jsonrpc" but reject them at "/jsonrpc/".
+    std::string_view suffix(std::string_view path) const;
 };
 
 struct Config {

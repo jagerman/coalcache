@@ -89,7 +89,8 @@ Each incoming request is matched to the route with the longest matching prefix (
 `/` boundaries, so `/tron` matches `/tron/x` but not `/tronx`).  For `evm_jsonrpc`,
 `bitcoin_jsonrpc`, `tron_wallet` and `passthrough` routes, the prefix is replaced by the upstream URL: with the route
 above, a request for `/tron/wallet/getblockbalance` is forwarded to
-`https://provider.example/KEY/wallet/getblockbalance`.  `solana` routes send every request to the
+`https://provider.example/KEY/wallet/getblockbalance`.  A bare trailing slash after the prefix is
+dropped, so `/tron/` is treated the same as `/tron`.  `solana` routes send every request to the
 upstream URL exactly as given.
 
 Requests that match no route get a `404`.  Only `POST` requests are handled.
