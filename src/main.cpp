@@ -306,6 +306,7 @@ int main(int argc, char** argv) {
                         route->prefix + suffix,  // cache-key domain
                         std::move(disp.key_body),
                         std::move(disp.ttl),
+                        disp.stale_ok,
                         std::move(respond));
             }};
 

@@ -49,6 +49,7 @@ struct Disposition {
     bool cacheable = false;   // false => pass through (no cache, no de-duplication)
     std::string key_body;     // normalized body used for the cache key (cacheable only)
     ProxyCache::ttl_fn ttl;   // decides cache lifetime from the eventual response (cacheable only)
+    bool stale_ok = false;    // may be served after expiry if the upstream fails: immutable data only
 };
 
 // Decide how to handle a request: whether it is cacheable, how to key it, and (via the returned

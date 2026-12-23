@@ -150,7 +150,7 @@ namespace {
             if (requests.empty())
                 return d;
             // A batch is cached only if every call in it is, for the shortest of their lifetimes.
-            auto ttl = TTL_IMMUTABLE;
+            bool immutable = true;
             for (const auto& r : requests) {
                 auto method = r.value("method", std::string{});
                 auto params = r.value("params", nlohmann::json::array());
@@ -162,7 +162,7 @@ namespace {
                     continue;
                 if (method == "getblockhash" || method == "getbestblockhash" ||
                     method == "getblockchaininfo") {
-                    ttl = std::min(ttl, TTL_HEAD);
+                    immutable = false;
                     continue;
                 }
                 if (!method.empty() && !bitcoin_passthrough.contains(method))
@@ -171,7 +171,8 @@ namespace {
             }
             d.cacheable = true;
             d.key_body = requests.dump();
-            d.ttl = ttl_if_all_results(ttl);
+            d.ttl = ttl_if_all_results(immutable ? TTL_IMMUTABLE : TTL_HEAD);
+            d.stale_ok = immutable;
         } catch (...) {
             return {};  // malformed request => pass through
         }
@@ -191,27 +192,26 @@ namespace {
             return d;  // unparseable => pass through
         }
 
-        auto cache_with = [&](ProxyCache::ttl_fn fn) {
+        auto cache_with = [&](ProxyCache::ttl_fn fn, bool stale_ok = true) {
             d.cacheable = true;
             d.key_body = deid(body);
             d.ttl = std::move(fn);
+            d.stale_ok = stale_ok;
         };
 
         if (method == "eth_chainId")
             cache_with(const_ttl(TTL_CHAINID));
         else if (method == "eth_blockNumber")
-            cache_with(const_ttl(TTL_HEAD));
+            cache_with(const_ttl(TTL_HEAD), false);
         else if (method == "eth_getLogs" || method == "eth_getBlockByHash" ||
                  method == "eth_getTransactionByHash")
             cache_with(const_ttl(TTL_IMMUTABLE));
         else if (method == "eth_getBlockByNumber") {
-            // An explicit block number is immutable; a "latest"/"pending" tag is current state.
-            bool head = false;
-            if (params.is_array() && !params.empty() && params[0].is_string()) {
-                auto tag = params[0].get<std::string>();
-                head = tag == "latest" || tag == "pending" || tag == "earliest";
-            }
-            cache_with(const_ttl(head ? TTL_HEAD : TTL_IMMUTABLE));
+            // An explicit block number is immutable; a tag such as "latest" or "finalized" refers to
+            // a block that changes as the chain advances.
+            bool by_number = params.is_array() && !params.empty() && params[0].is_string() &&
+                             params[0].get<std::string>().starts_with("0x");
+            cache_with(const_ttl(by_number ? TTL_IMMUTABLE : TTL_HEAD), by_number);
         } else if (method == "eth_getTransactionReceipt")
             cache_with(ttl_if_result_present(TTL_IMMUTABLE));
         // Current-state reads, fee/gas queries, simulations and writes — must never be cached.
@@ -234,6 +234,7 @@ namespace {
             d.cacheable = true;
             d.key_body = body;  // wallet bodies have no id to normalize
             d.ttl = std::move(fn);
+            d.stale_ok = true;
         };
 
         if (method == "getblockbalance")

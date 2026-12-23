@@ -99,6 +99,10 @@ When an `evm_jsonrpc`, `bitcoin_jsonrpc` or `tron_wallet` route receives a metho
 caching policy, it passes the request through and logs a warning (once per method) so that you can
 decide whether it should be cached.
 
+If the upstream fails, these routes can keep answering from expired cache entries for up to an hour,
+but only for data that never changes, such as a block requested by hash.  Chain-head queries return
+the upstream's error instead.
+
 A `bitcoin_jsonrpc` route caches blocks fetched by hash (`getblock`, `getblockheader`,
 `getblockstats`) for as long as other immutable data, and chain-head queries (`getblockhash`,
 `getbestblockhash`, `getblockchaininfo`) for a few seconds.  A batch request is cached only when

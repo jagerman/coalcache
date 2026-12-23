@@ -106,6 +106,7 @@ void ProxyCache::fetch(
         std::string key_domain,
         std::string key_body,
         ttl_fn ttl,
+        bool stale_ok,
         resp_cb cb) {
     auto key = hash(key_body, key_domain);
 
@@ -115,6 +116,7 @@ void ProxyCache::fetch(
                send_body = std::move(send_body),
                headers = std::move(headers),
                ttl = std::move(ttl),
+               stale_ok,
                cb = std::move(cb)]() mutable {
         auto now = std::chrono::steady_clock::now();
         auto& e = cache[key];
@@ -134,6 +136,7 @@ void ProxyCache::fetch(
             return;
         e.in_flight = true;
         e.ttl = std::move(ttl);
+        e.stale_ok = stale_ok;
 
         client.post(
                 std::move(url),
@@ -188,17 +191,16 @@ void ProxyCache::on_response(
         return;
     }
 
-    // Upstream failure.  If we still hold a previously-cached response, serve it: for the data we
-    // cache (block-pinned / immutable), a stale value is still correct, and this rides out a
-    // provider outage or rate-limit instead of failing the validator.
-    if (e.have_response) {
+    // Upstream failure.  An immutable response is still correct after it expires, so serving it
+    // rides out a provider outage or rate-limit instead of failing the validator.
+    if (e.have_response && e.stale_ok) {
         log::warning(cat, "upstream returned {}, serving stale cached response", status);
         for (auto& c : callbacks)
             c(e.response);
         return;
     }
 
-    log::warning(cat, "upstream request failed with status {} and no cached value", status);
+    log::warning(cat, "upstream request failed with status {} and no usable cached value", status);
     for (auto& c : callbacks)
         c(resp);
     cache.erase(it);

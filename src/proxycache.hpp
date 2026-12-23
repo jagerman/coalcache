@@ -47,8 +47,8 @@ class ProxyCache {
 
     // `clean_interval` is how often expired entries are swept; `stale_grace` is how long an expired
     // entry is retained past its expiry so it can still be served if the upstream subsequently
-    // fails (serve-stale-on-error — always correct for immutable/block-pinned data).  The grace
-    // window also bounds memory: an entry lives at most ttl + stale_grace past its last refresh.
+    // fails, if the request allows it (see `stale_ok` in fetch()).  The grace window also bounds
+    // memory: an entry lives at most ttl + stale_grace past its last refresh.
     explicit ProxyCache(
             Client& client,
             std::chrono::milliseconds clean_interval = std::chrono::seconds{1},
@@ -63,6 +63,10 @@ class ProxyCache {
     // The cache key is blake2b(key_body, key_domain): use the request path as `key_domain` (so
     // different methods/paths never collide) and the *normalized* body as `key_body` (e.g. with the
     // JSON-RPC `id` zeroed), while `send_body` is what is actually forwarded upstream verbatim.
+    //
+    // `stale_ok` allows an expired response to be served when the upstream fails.  It must only be
+    // set for data that never changes: an old chain head served as though it were current hides the
+    // failure from clients, which then see a node that has stopped advancing.
     void fetch(
             std::string url,
             std::string send_body,
@@ -70,6 +74,7 @@ class ProxyCache {
             std::string key_domain,
             std::string key_body,
             ttl_fn ttl,
+            bool stale_ok,
             resp_cb cb);
 
   private:
@@ -84,6 +89,7 @@ class ProxyCache {
         bool in_flight = false;        // an upstream request is currently outstanding
         std::list<resp_cb> callbacks;  // waiters for the in-flight request
         ttl_fn ttl;
+        bool stale_ok = false;
     };
 
     std::unordered_map<std::string, Entry> cache;
