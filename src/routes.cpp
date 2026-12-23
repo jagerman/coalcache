@@ -5,6 +5,7 @@
 #include <oxen/log.hpp>
 #include <oxen/log/format.hpp>
 #include <unordered_set>
+#include <utility>
 
 using namespace std::chrono_literals;
 using namespace oxen::log::literals;
@@ -70,17 +71,6 @@ namespace {
             }
             return 0ms;
         };
-    }
-
-    // Zero the JSON-RPC `id` so requests differing only by id share a cache entry.
-    std::string deid(const std::string& body) {
-        try {
-            auto j = nlohmann::json::parse(body);
-            j["id"] = 0;
-            return j.dump();
-        } catch (...) {
-            return body;  // unparseable: key on the raw bytes
-        }
     }
 
     // Methods the Chainflip engine issues on the EVM JSON-RPC surface that are deliberately *not*
@@ -182,9 +172,13 @@ namespace {
     Disposition classify_jsonrpc(const std::string& body) {
         Disposition d;
         std::string method;
-        nlohmann::json params;
+        nlohmann::json j, params;
         try {
-            auto j = nlohmann::json::parse(body);
+            j = nlohmann::json::parse(body);
+            // A request without an id is a notification, whose response (if any) cannot be reused
+            // to answer a normal request.
+            if (!j.contains("id"))
+                return d;
             method = j.value("method", "");
             if (j.contains("params"))
                 params = j.at("params");
@@ -194,7 +188,9 @@ namespace {
 
         auto cache_with = [&](ProxyCache::ttl_fn fn, bool stale_ok = true) {
             d.cacheable = true;
-            d.key_body = deid(body);
+            // Zero the id in the key so that requests differing only by id share a cache entry.
+            d.id = std::exchange(j["id"], 0);
+            d.key_body = j.dump();
             d.ttl = std::move(fn);
             d.stale_ok = stale_ok;
         };
@@ -247,6 +243,19 @@ namespace {
     }
 
 }  // namespace
+
+std::string with_id(const std::string& body, const nlohmann::json& id) {
+    try {
+        // ordered_json keeps the upstream's field order.
+        auto j = nlohmann::ordered_json::parse(body);
+        if (!j.is_object() || !j.contains("id"))
+            return body;
+        j["id"] = id;
+        return j.dump();
+    } catch (const nlohmann::json::exception&) {
+        return body;
+    }
+}
 
 Disposition classify(CacheKind kind, std::string_view path, const std::string& body) {
     switch (kind) {

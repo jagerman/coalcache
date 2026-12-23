@@ -1,5 +1,7 @@
 #pragma once
 
+#include <nlohmann/json.hpp>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -50,7 +52,13 @@ struct Disposition {
     std::string key_body;     // normalized body used for the cache key (cacheable only)
     ProxyCache::ttl_fn ttl;   // decides cache lifetime from the eventual response (cacheable only)
     bool stale_ok = false;    // may be served after expiry if the upstream fails: immutable data only
+    std::optional<nlohmann::json> id;  // `id` to put in the reply, if key_body leaves it out
 };
+
+// Returns the JSON-RPC response `body` with its `id` replaced by `id`.  A cached or coalesced
+// response carries the id of whichever request was sent upstream, and clients may reject a reply
+// whose id is not their own.  A body that is not a JSON-RPC response is returned unchanged.
+std::string with_id(const std::string& body, const nlohmann::json& id);
 
 // Decide how to handle a request: whether it is cacheable, how to key it, and (via the returned
 // ttl function) how long to cache the response — including short TTLs for "current state" replies

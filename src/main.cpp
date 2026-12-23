@@ -307,7 +307,12 @@ int main(int argc, char** argv) {
                         std::move(disp.key_body),
                         std::move(disp.ttl),
                         disp.stale_ok,
-                        std::move(respond));
+                        [respond, id = std::move(disp.id)](const CachedResponse& r) {
+                            if (id)
+                                respond({r.status, r.content_type, with_id(r.body, *id)});
+                            else
+                                respond(r);
+                        });
             }};
 
     log::debug(cat, "Starting coalcache on {}:{}", config.listen_ip, config.port);
